@@ -699,6 +699,16 @@ class MainWindow:
         if self.webcam_preview:
             self.webcam_preview.stretch_enabled = self.widen_var.get()
 
+        # Tell the recorder which monitor to use for dxcam output selection
+        mon_idx = max(0, self._monitor_combo.current())
+        if mon_idx < len(self.monitors):
+            m = self.monitors[mon_idx]
+            self.recorder.monitor_index  = mon_idx
+            self.recorder.monitor_offset = (m['left'], m['top'])
+        else:
+            self.recorder.monitor_index  = 0
+            self.recorder.monitor_offset = (0, 0)
+
         self.recorder.region         = region
         self.recorder.fps            = self.fps_var.get()
         self.recorder.audio_enabled  = self.audio_enabled.get()
