@@ -193,9 +193,12 @@ class WebcamPreview:
 
     def _capture_loop(self):
         while self._running:
+            t0 = time.monotonic()
             if self._cap and self._cap.isOpened():
                 ret, frame = self._cap.read()
                 if ret:
+                    # Heavy work (MediaPipe + blur) stays on this background thread
+                    frame = self._apply_bg_blur(frame)
                     with self._lock:
                         self._latest = frame
                     if not self._pending:
@@ -204,7 +207,35 @@ class WebcamPreview:
                             self.parent.after(0, self._update_canvas)
                         except RuntimeError:
                             break
-            time.sleep(1 / 30)
+            # Sleep only the remaining time in the 30 fps budget; if processing
+            # took longer than 1/30 s we skip the sleep entirely.
+            elapsed = time.monotonic() - t0
+            remaining = (1 / 30) - elapsed
+            if remaining > 0:
+                time.sleep(remaining)
+
+    def _apply_bg_blur(self, frame):
+        """Segment the person and blur the background. Runs on the capture thread."""
+        if not self.bg_blur_enabled or self._segmenter is None:
+            return frame
+        try:
+            rgb    = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            result = self._segmenter.process(rgb)
+            if result.segmentation_mask is None:
+                return frame
+            mask = cv2.GaussianBlur(result.segmentation_mask, (11, 11), 0)
+            # stackBlur is O(1) per pixel regardless of kernel size — safe at max strength
+            ksize = max(3, self.bg_blur_strength * 2 + 1)
+            ksize = ksize if ksize % 2 == 1 else ksize + 1
+            try:
+                blurred = cv2.stackBlur(rgb, (ksize, ksize))
+            except AttributeError:
+                blurred = cv2.GaussianBlur(rgb, (0, 0), max(1, self.bg_blur_strength))
+            mask3 = mask[:, :, np.newaxis]
+            blended = (rgb * mask3 + blurred * (1.0 - mask3)).astype(np.uint8)
+            return cv2.cvtColor(blended, cv2.COLOR_RGB2BGR)
+        except Exception:
+            return frame
 
     def _update_canvas(self):
         self._pending = False
@@ -218,19 +249,6 @@ class WebcamPreview:
         s = self._phys_size
 
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-
-        if self.bg_blur_enabled and self._segmenter is not None:
-            try:
-                result = self._segmenter.process(rgb)
-                if result.segmentation_mask is not None:
-                    mask = result.segmentation_mask
-                    mask = cv2.GaussianBlur(mask, (11, 11), 0)
-                    sigma = max(1, self.bg_blur_strength)
-                    blurred = cv2.GaussianBlur(rgb, (0, 0), sigma)
-                    mask3 = mask[:, :, np.newaxis]
-                    rgb = (rgb * mask3 + blurred * (1.0 - mask3)).astype(np.uint8)
-            except Exception:
-                pass
 
         if self.stretch_enabled:
             # Stretch 20 % wider then centre-crop back to square
