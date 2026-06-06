@@ -355,11 +355,13 @@ class MainWindow:
         self._mode_region.bind('<Button-1>', lambda _: self._set_mode('region'))
         self._refresh_mode()
 
-        # Monitor combo (shown in Full Screen)
+        # Monitor combo + Identify button (shown in Full Screen)
         self._mon_frame = tk.Frame(r1, bg=CARD)
         self._mon_frame.pack(side='right', fill='x', expand=True, padx=(10, 0))
-        self._monitor_combo = self._combo(self._mon_frame, self._mon_var, width=20)
-        self._monitor_combo.pack(fill='x')
+        self._monitor_combo = self._combo(self._mon_frame, self._mon_var, width=17)
+        self._monitor_combo.pack(side='left', fill='x', expand=True)
+        self._pill(self._mon_frame, 'Identify', self._identify_monitors,
+                   size=8).pack(side='left', padx=(6, 0))
 
         # Region controls (shown in Custom mode, hidden initially)
         self._rgn_frame = tk.Frame(r1, bg=CARD)
@@ -612,6 +614,48 @@ class MainWindow:
                 fg=FG2)
         elif not self.region:
             self._region_lbl.config(text='No region drawn', fg=FG3)
+
+    def _identify_monitors(self):
+        """Flash a numbered overlay on every monitor for 2.5 s (like Windows Identify)."""
+        overlays = []
+        for i, m in enumerate(self.monitors):
+            win = tk.Toplevel(self.root)
+            win.overrideredirect(True)
+            win.attributes('-topmost', True)
+            win.attributes('-alpha', 0.88)
+            win.configure(bg=BG)
+            win.geometry(
+                f'{m["width"]}x{m["height"]}+{m["left"]}+{m["top"]}')
+
+            # Glass card centred on the monitor
+            card_outer = tk.Frame(win, bg=GBORD, padx=2, pady=2)
+            card_outer.place(relx=0.5, rely=0.5, anchor='center')
+            card_inner = tk.Frame(card_outer, bg=CARD, padx=48, pady=32)
+            card_inner.pack()
+            tk.Frame(card_inner, bg=GHIGH, height=2).pack(fill='x')
+
+            tk.Label(card_inner, text=str(i + 1),
+                     font=('Segoe UI', 96, 'bold'),
+                     bg=CARD, fg=FG).pack(pady=(12, 0))
+            tk.Label(card_inner, text=f'Monitor {i + 1}',
+                     font=('Segoe UI', 16),
+                     bg=CARD, fg=FG2).pack()
+            tk.Label(card_inner,
+                     text=f'{m["width"]} × {m["height"]}',
+                     font=('Segoe UI', 10),
+                     bg=CARD, fg=FG3).pack(pady=(2, 8))
+
+            overlays.append(win)
+            win.bind('<Button-1>', lambda _e: _dismiss())
+
+        def _dismiss():
+            for w in overlays:
+                try:
+                    w.destroy()
+                except tk.TclError:
+                    pass
+
+        self.root.after(2500, _dismiss)
 
     def _on_webcam_toggle(self):
         if self.webcam_enabled.get():
