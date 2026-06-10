@@ -41,7 +41,6 @@ a = Analysis(
         # audio
         'sounddevice',
         'soundfile',
-        'soundfile._soundfile',
         # imaging
         'PIL',
         'PIL.Image',
@@ -51,8 +50,6 @@ a = Analysis(
         'imageio_ffmpeg',
         'mss',
         'mss.windows',
-        'pkg_resources',
-        'pkg_resources.py2_stdlib',
     ],
     hookspath=[],
     runtime_hooks=[],
