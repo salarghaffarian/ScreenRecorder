@@ -1,7 +1,10 @@
 import ctypes
+import os
+import sys
 import threading
 import time
 import tkinter as tk
+import traceback
 
 import numpy as np
 
@@ -17,12 +20,20 @@ try:
 except ImportError:
     HAS_PIL = False
 
+# ── Diagnostic logger (active only in PyInstaller bundle) ──────────────────────
+def _mp_log(msg: str) -> None:
+    pass
+
 try:
+    _mp_log(f'CWD={os.getcwd()}  _MEIPASS={getattr(sys, "_MEIPASS", "N/A")}')
     import mediapipe as _mp
+    _mp_log(f'mediapipe imported OK  version={_mp.__version__}')
     _mp_seg = _mp.solutions.selfie_segmentation
+    _mp_log('selfie_segmentation module OK')
     HAS_MP = True
 except Exception:
     HAS_MP = False
+    _mp_log(f'mediapipe import FAILED:\n{traceback.format_exc()}')
 
 
 # ── DPI helper ─────────────────────────────────────────────────────────────────
@@ -158,8 +169,10 @@ class WebcamPreview:
         if HAS_MP:
             try:
                 self._segmenter = _mp_seg.SelfieSegmentation(model_selection=0)
+                _mp_log('SelfieSegmentation init OK')
             except Exception:
                 self._segmenter = None
+                _mp_log(f'SelfieSegmentation init FAILED:\n{traceback.format_exc()}')
         self._thread = threading.Thread(target=self._capture_loop, daemon=True)
         self._thread.start()
 
