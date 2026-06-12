@@ -749,6 +749,18 @@ class MainWindow:
             m = self.monitors[mon_idx]
             self.recorder.monitor_index  = mon_idx
             self.recorder.monitor_offset = (m['left'], m['top'])
+            # Clamp the capture region to the selected monitor's physical bounds.
+            # Prevents dxcam "Invalid Region" errors when the region extends beyond
+            # the monitor edge (e.g. DPI scaling mismatch or stale custom region).
+            m_right  = m['left'] + m['width']
+            m_bottom = m['top']  + m['height']
+            r_l = max(m['left'], region['left'])
+            r_t = max(m['top'],  region['top'])
+            r_r = min(m_right,   region['left'] + region['width'])
+            r_b = min(m_bottom,  region['top']  + region['height'])
+            if r_r > r_l and r_b > r_t:
+                region = {'left': r_l, 'top': r_t,
+                          'width': r_r - r_l, 'height': r_b - r_t}
         else:
             self.recorder.monitor_index  = 0
             self.recorder.monitor_offset = (0, 0)
