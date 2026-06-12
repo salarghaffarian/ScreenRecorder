@@ -2,12 +2,21 @@ import sys
 import os
 import ctypes
 
-# ── PyInstaller bundle: fix mediapipe resource path ───────────────────────────
-# mediapipe's C++ layer resolves .tflite model paths relative to CWD.
-# When the exe is double-clicked, CWD is the user's home — not the bundle.
-# Changing to _MEIPASS (the _internal/ dir) lets the loader find the models.
+# ── PyInstaller bundle: DLL search paths + CWD fix ────────────────────────────
+# mediapipe bundles opencv_world*.dll inside mediapipe/python/ rather than
+# at the root of _internal/.  Windows DLL search won't find it there
+# automatically.  Register every subdirectory that contains a .dll BEFORE
+# any import triggers the native binding load.
+# Also chdir to _MEIPASS so mediapipe's C++ layer can resolve .tflite paths.
 if hasattr(sys, '_MEIPASS'):
-    os.chdir(sys._MEIPASS)
+    _meipass = sys._MEIPASS
+    os.chdir(_meipass)
+    for _root, _dirs, _files in os.walk(_meipass):
+        if any(_f.endswith('.dll') for _f in _files):
+            try:
+                os.add_dll_directory(_root)
+            except (OSError, AttributeError):
+                pass
 
 # ── Single-instance guard ──────────────────────────────────────────────────────
 # CreateMutex returns a handle; GetLastError() == 183 means one already exists.
